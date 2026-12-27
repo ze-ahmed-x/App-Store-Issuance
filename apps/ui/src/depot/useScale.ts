@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { parseScaleFrame, StabilityTracker, type LiveWeight } from '@depot/core';
 import type { Platform } from '../platform/types.ts';
 import type { Config } from './config.ts';
@@ -13,8 +13,6 @@ export type ScaleLink =
 export interface Scale {
   link: ScaleLink;
   weight: LiveWeight | null;
-  /** Practice mode only: puts a load on, or takes it off with 0. */
-  setPracticeLoad(kg: number): void;
 }
 
 /** A weight older than this is not shown, so a frozen link cannot be mistaken for a steady load. */
@@ -23,7 +21,6 @@ const STALE_MS = 2500;
 export function useScale(platform: Platform, config: Config): Scale {
   const [link, setLink] = useState<ScaleLink>({ state: 'off' });
   const [weight, setWeight] = useState<LiveWeight | null>(null);
-  const load = useRef(0);
   const { practice, scale } = config;
   const setup = JSON.stringify([practice, scale]);
 
@@ -59,19 +56,7 @@ export function useScale(platform: Platform, config: Config): Scale {
     }, 500);
 
     let stop = () => undefined as void;
-    if (practice) {
-      load.current = 0;
-      let at = 0;
-      const timer = setInterval(() => {
-        at += (load.current - at) * 0.45;
-        const moving = Math.abs(load.current - at) > 0.02;
-        if (!moving) at = load.current;
-        const kg = Math.round((moving ? at + (Math.random() - 0.5) * 0.3 : at) * 50) / 50;
-        const sign = kg < 0 ? '-' : '+';
-        onFrame(`${moving ? 'US' : 'ST'},GS,${sign}${Math.abs(kg).toFixed(2).padStart(8)}kg`, Date.now());
-      }, 150);
-      stop = () => clearInterval(timer);
-    } else if (scale.connection) {
+    if (!practice && scale.connection) {
       setLink({ state: 'connecting' });
       stop = platform.watchScale(scale.connection, scale.poll, (e) => {
         if (e.type === 'frame') onFrame(e.text, e.atMs);
@@ -92,8 +77,5 @@ export function useScale(platform: Platform, config: Config): Scale {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform, setup]);
 
-  const setPracticeLoad = useCallback((kg: number) => {
-    load.current = kg;
-  }, []);
-  return { link, weight, setPracticeLoad };
+  return { link, weight };
 }

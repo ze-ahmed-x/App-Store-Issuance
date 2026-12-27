@@ -11,5 +11,6 @@ export * from './xlsx.ts';
 export * from './scale.ts';
 export * from './hardware.ts';
 export * from './label.ts';
+export * from './code128.ts';
 export * from './archive.ts';
 export * from './sampleData.ts';

@@ -21,6 +21,8 @@ export const showRange = (from: string, to: string) =>
 export const showSize = (bytes: number) =>
   bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
 
+export const NO_ORG = 'No organization';
+
 export const STATUS_LABEL: Record<PrintStatus, string> = {
   PRINTED: 'Printed',
   QUEUED: 'Queued',

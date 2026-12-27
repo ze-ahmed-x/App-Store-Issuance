@@ -42,13 +42,15 @@ CI (`.github/workflows/build.yml`) runs typecheck, core tests, the UI build, the
 
 **History data flow.** `HistoryScreen` → `HistoryClient` (main thread: loads only the month files in range, caches them by size and modified time, runs queries one at a time) → `engine/host.ts` (RPC to a web worker, falling back to in-page where workers fail) → `engine/protocol.ts` → core `HistoryEngine`. Export files are also built in the worker. A new engine call must be added to `EngineCalls` and `createEngine` in `protocol.ts` and to `NAMES` in `host.ts`.
 
-**Weigh flow.** `useScale` turns scale frames into a `LiveWeight` using core's `parseScaleFrame` and `StabilityTracker`. `saveAndPrint` in `depot/actions.ts` takes a label number, appends the record as `QUEUED`, prints, then appends a `status` event.
+**Weigh flow.** A weight typed by hand replaces the scale reading while the field is filled in; there is no scale in practice mode. Otherwise `useScale` turns scale frames into a `LiveWeight` using core's `parseScaleFrame` and `StabilityTracker`. `saveAndPrint` in `depot/actions.ts` takes a label number, appends the record as `QUEUED`, prints, then appends a `status` event.
 
 ## Data rules
 
 Files live in the app data folder (`%APPDATA%\pk.depot.weighprint\` on Windows) under `live/` or `practice/`: `data/YYYY-MM.jsonl`, `exports_index.json`, `archive_log.json`, `sequence.json`. `config.json` always lives in `live/`, even in practice mode.
 
 - **Month files are append-only.** Print results and reprints are `status` and `reprint` event lines, written to the month file of the original record (found by `record_ts`) and folded in by `parseMonth`. Never rewrite existing lines; only practice sample data may replace a whole month.
+- **Hand-typed weights** are stored with `scale_raw: "MANUAL"` (`MANUAL_WEIGHT`) and a null `scale_timestamp`. Issues without an organization have empty `org_id` and `org_name`; in filters an empty `orgId` means "no organization" and `null` means all.
+- **Organization and item IDs are typed by staff** to match the app that reads the barcodes; never generate them. Practice mode has its own lists (`practiceOrgs`, `practiceItems`); read either pair through `orgsOf`/`itemsOf`.
 - **Save before printing.** A crash or a failed status write must leave a row `QUEUED`, never lose it.
 - **Damage is expected.** `parseMonth` skips, counts and reports bad lines and never throws on them. `append_line` starts a new line if the file ends mid-record. JSON documents are replaced through a temp file and rename; those written by `write_doc` also keep a `.bak`.
 - **Row identity is `label_seq` + `timestamp`** (`rowKey`), because a counter could have been reset. `next_label_seq` also scans the newest records in case `sequence.json` was lost.

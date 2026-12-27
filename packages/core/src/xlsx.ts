@@ -156,14 +156,19 @@ function summarySheet({ meta, summary, rows }: ExportInput): string {
     );
     const first = n + 1;
     for (const g of groups) {
+      // COUNTIF and SUMIF cannot match an empty ID through a cell reference.
+      const none = `(${range(idCol)}="")`;
+      const rowsOf = (r: number) => (g.id === '' ? `SUMPRODUCT(--${none})` : `COUNTIF(${range(idCol)},B${r})`);
+      const sumOf = (r: number, col: string) =>
+        g.id === '' ? `SUMPRODUCT(${none}*${range(col)})` : `SUMIF(${range(idCol)},B${r},${range(col)})`;
       row(
         (r) =>
           str(`A${r}`, g.name) +
           str(`B${r}`, g.id) +
-          calc(`C${r}`, `COUNTIF(${range(idCol)},B${r})`, g.rows, S.count) +
-          calc(`D${r}`, `SUMIF(${range(idCol)},B${r},${range('G')})`, g.gross / 1000, S.kg) +
-          calc(`E${r}`, `SUMIF(${range(idCol)},B${r},${range('H')})`, g.tare / 1000, S.kg) +
-          calc(`F${r}`, `SUMIF(${range(idCol)},B${r},${range('I')})`, g.net / 1000, S.kg),
+          calc(`C${r}`, rowsOf(r), g.rows, S.count) +
+          calc(`D${r}`, sumOf(r, 'G'), g.gross / 1000, S.kg) +
+          calc(`E${r}`, sumOf(r, 'H'), g.tare / 1000, S.kg) +
+          calc(`F${r}`, sumOf(r, 'I'), g.net / 1000, S.kg),
       );
     }
     const end = Math.max(first, n);
@@ -178,7 +183,7 @@ function summarySheet({ meta, summary, rows }: ExportInput): string {
   };
   if (rows.length > 0) {
     breakdown('By item', 'E', group(rows, (r) => [r.item_id, r.item_name]));
-    breakdown('By organization', 'C', group(rows, (r) => [r.org_id, r.org_name]));
+    breakdown('By organization', 'C', group(rows, (r) => [r.org_id, r.org_name || 'No organization']));
   }
 
   return `${SHEET_OPEN}${cols([30, 30, 14, 16, 16, 16])}<sheetData>${out.join('')}</sheetData>${SHEET_CLOSE}`;

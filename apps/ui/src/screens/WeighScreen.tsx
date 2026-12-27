@@ -8,14 +8,27 @@ import { kg, showTime, STATUS_LABEL } from '../ui/format.ts';
 import { LabelPreview } from '../ui/LabelPreview.tsx';
 import { useNotices } from '../ui/notices.tsx';
 
-export function WeighScreen(props: { platform: Platform; config: Config; scale: Scale; onSaved(): void; onOpenSettings(): void }) {
-  const { platform, config, scale } = props;
+/** Kilograms with up to three decimals, or null. */
+const parseKg = (text: string): number | null => (/^\d+(\.\d{1,3})?$/.test(text.trim()) ? Number(text) : null);
+
+export function WeighScreen(props: {
+  platform: Platform;
+  config: Config;
+  scale: Scale;
+  withoutOrg: boolean;
+  onWithoutOrg(v: boolean): void;
+  onSaved(): void;
+  onOpenSettings(): void;
+}) {
+  const { platform, config, scale, withoutOrg } = props;
   const notices = useNotices();
   const orgs = orgsOf(config);
   const items = itemsOf(config);
   const [orgId, setOrgId] = useState('');
   const [itemId, setItemId] = useState('');
   const [tareText, setTareText] = useState('0');
+  /** While this holds anything it is used in place of the scale. */
+  const [manualText, setManualText] = useState('');
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<Saved | null>(null);
   const [recent, setRecent] = useState<WeighmentRecord[]>([]);
@@ -25,9 +38,11 @@ export function WeighScreen(props: { platform: Platform; config: Config; scale: 
 
   const org = orgs.find((o) => o.id === orgId);
   const item = items.find((i) => i.id === itemId);
-  const tareKg = /^\d+(\.\d{1,3})?$/.test(tareText.trim()) ? Number(tareText) : null;
+  const tareKg = parseKg(tareText);
   const w = scale.weight;
-  const net = w && tareKg !== null ? Math.round((w.kg - tareKg) * 1000) / 1000 : null;
+  const manual = manualText.trim() !== '';
+  const gross = manual ? parseKg(manualText) : (w?.kg ?? null);
+  const net = gross !== null && tareKg !== null ? Math.round((gross - tareKg) * 1000) / 1000 : null;
 
   const loadRecent = useCallback(async () => {
     const today = toIsoDate(new Date());
@@ -45,34 +60,42 @@ export function WeighScreen(props: { platform: Platform; config: Config; scale: 
     }
   }, [w]);
 
-  const waiting =
-    orgs.length === 0 || items.length === 0
-      ? 'Add organizations and items in Settings first.'
-      : !w
-        ? 'No weight from the scale.'
-        : w.overload
-          ? 'The scale is overloaded.'
-          : mustClear
-            ? 'Saved. Take the load off before the next one.'
-            : !org
-              ? 'Choose an organization.'
-              : !item
-                ? 'Choose an item.'
-                : tareKg === null
-                  ? 'Enter the tare in kg, for example 0.12.'
-                  : net === null || net <= 0
-                    ? 'Put a load on the scale.'
-                    : !w.stable
-                      ? 'Waiting for the weight to settle.'
-                      : null;
+  const findWaiting = (): string | null => {
+    if (items.length === 0) return 'Add items in Settings first.';
+    if (manual) {
+      if (gross === null) return 'Enter the weight in kg, for example 50.12.';
+    } else {
+      if (!w) return 'No weight from the scale. You can enter it by hand.';
+      if (w.overload) return 'The scale is overloaded.';
+      if (mustClear) return 'Saved. Take the load off before the next one.';
+    }
+    if (!withoutOrg && orgs.length === 0) return 'Add organizations in Settings, or tick "Issue without organization".';
+    if (!withoutOrg && !org) return 'Choose an organization.';
+    if (!item) return 'Choose an item.';
+    if (tareKg === null) return 'Enter the tare in kg, for example 0.12.';
+    if (net === null || net <= 0) return manual ? 'The weight must be more than the tare.' : 'Put a load on the scale.';
+    if (!manual && !w?.stable) return 'Waiting for the weight to settle.';
+    return null;
+  };
+  const waiting = findWaiting();
 
   const save = async () => {
-    if (waiting || busy || !w || !org || !item || tareKg === null) return;
+    if (waiting || busy || gross === null || !item || tareKg === null) return;
     setBusy(true);
     try {
-      const saved = await saveAndPrint(platform, config, { org, item, tareKg, weight: w });
-      savedGross.current = w.kg;
-      setMustClear(true);
+      const saved = await saveAndPrint(platform, config, {
+        org: withoutOrg ? null : (org ?? null),
+        item,
+        tareKg,
+        grossKg: gross,
+        reading: manual ? null : w,
+      });
+      // Also after a typed weight, if the same load is sitting on a working scale.
+      if (w && (!manual || w.kg >= gross / 2)) {
+        savedGross.current = w.kg;
+        setMustClear(true);
+      }
+      setManualText('');
       setLast(saved);
       props.onSaved();
       if (!saved.print.ok) {
@@ -89,33 +112,38 @@ export function WeighScreen(props: { platform: Platform; config: Config; scale: 
 
   return (
     <div className="weigh">
-      <section className={`readout ${w?.stable ? 'readout-stable' : ''}`} aria-label="Scale">
-        <div className="readout-state">{linkText(scale)}</div>
+      <section className={`readout ${(manual ? gross !== null : w?.stable) ? 'readout-stable' : ''}`} aria-label="Scale">
+        <div className="readout-state">{manual ? 'Weight entered by hand' : config.practice ? 'Practice mode, no scale' : linkText(scale)}</div>
         <div className="readout-value">
-          {w ? kg(w.kg) : '--.--'} <small>kg</small>
+          {gross === null ? '--.--' : kg(gross)} <small>kg</small>
         </div>
         <div className="readout-net">
           <span>Tare {tareKg === null ? '?' : kg(tareKg)}</span>
           <span>Net {net === null ? '--.--' : kg(net)}</span>
-          <span>{!w ? '' : w.stable ? 'Steady' : 'Moving'}</span>
+          <span>{manual || !w ? '' : w.stable ? 'Steady' : 'Moving'}</span>
         </div>
-        {config.practice && (
-          <div className="practice-load">
-            <button type="button" className="btn" onClick={() => scale.setPracticeLoad(Math.round((48 + Math.random() * 5) * 50) / 50)}>
-              Put a sack on
-            </button>
-            <button type="button" className="btn" onClick={() => scale.setPracticeLoad(0)}>
-              Take it off
-            </button>
-          </div>
-        )}
+        <label className="field manual">
+          <span>Enter weight by hand (kg)</span>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            value={manualText}
+            disabled={busy}
+            onChange={(e) => setManualText(e.target.value)}
+          />
+          <small>Used instead of the scale. Leave empty to use the scale.</small>
+        </label>
       </section>
 
       <section className="entry" aria-label="Weighment">
+        <label className="check">
+          <input type="checkbox" checked={withoutOrg} onChange={(e) => props.onWithoutOrg(e.target.checked)} />
+          <span>Issue without organization</span>
+        </label>
         <label className="field">
           <span>Organization</span>
-          <select value={orgId} onChange={(e) => setOrgId(e.target.value)}>
-            <option value="">Choose</option>
+          <select value={withoutOrg ? '' : orgId} disabled={withoutOrg} onChange={(e) => setOrgId(e.target.value)}>
+            <option value="">{withoutOrg ? 'None' : 'Choose'}</option>
             {orgs.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name} ({o.id})
@@ -156,7 +184,7 @@ export function WeighScreen(props: { platform: Platform; config: Config; scale: 
         </button>
         <p className="hint" role="status">
           {waiting ?? 'Ready.'}{' '}
-          {(orgs.length === 0 || items.length === 0 || scale.link.state === 'off') && !config.practice && (
+          {(items.length === 0 || (!withoutOrg && orgs.length === 0) || (scale.link.state === 'off' && !config.practice)) && (
             <button type="button" className="link" onClick={props.onOpenSettings}>
               Open Settings
             </button>

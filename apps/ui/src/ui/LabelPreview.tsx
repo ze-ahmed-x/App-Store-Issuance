@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { layoutLabel, type LabelSettings, type PrintJob } from '@depot/core';
+import { code128Widths, layoutLabel, type LabelSettings, type PrintJob } from '@depot/core';
 import { encode } from 'uqr';
 
 /** Drawn from the same layout that is sent to the printer. */
@@ -21,18 +21,24 @@ export function LabelPreview({ job, settings }: { job: PrintJob; settings: Label
           );
         }
         if (b.kind === 'qr') return <Qr key={i} x={b.x} y={b.y} module={b.module} data={b.data} />;
-        const width = ((b.data.length + 3) * 11 + 2) * b.module;
-        return (
-          <g key={i}>
-            <rect x={b.x} y={b.y} width={width} height={b.height} fill="none" stroke="currentColor" strokeWidth={2} />
-            <text x={b.x + width / 2} y={b.y + b.height / 2 + 8} fontSize={24} textAnchor="middle">
-              Code 128: {b.data}
-            </text>
-          </g>
-        );
+        return <Bars key={i} x={b.x} y={b.y} module={b.module} height={b.height} data={b.data} />;
       })}
     </svg>
   );
+}
+
+function Bars({ x, y, module, height, data }: { x: number; y: number; module: number; height: number; data: string }) {
+  const path = useMemo(() => {
+    let d = '';
+    let at = x;
+    code128Widths(data).forEach((modules, i) => {
+      const width = modules * module;
+      if (i % 2 === 0) d += `M${at} ${y}h${width}v${height}h${-width}z`;
+      at += width;
+    });
+    return d;
+  }, [x, y, module, height, data]);
+  return <path d={path} shapeRendering="crispEdges" />;
 }
 
 function Qr({ x, y, module, data }: { x: number; y: number; module: number; data: string }) {

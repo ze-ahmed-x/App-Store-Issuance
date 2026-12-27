@@ -14,7 +14,7 @@ export interface Item {
 
 export interface Config {
   version: 1;
-  /** Made-up weights and an on-screen printer, with records kept apart from real ones. */
+  /** Typed weights and a pretend printer, with records kept apart from real ones. */
   practice: boolean;
   stationId: string;
   label: LabelSettings;
@@ -22,6 +22,9 @@ export interface Config {
   scale: { connection: Connection | null; format: ScaleFormat; poll: string };
   orgs: Org[];
   items: Item[];
+  /** Used in practice mode only, so made-up IDs never reach a real label. */
+  practiceOrgs: Org[];
+  practiceItems: Item[];
 }
 
 export const defaultConfig = (): Config => ({
@@ -35,6 +38,8 @@ export const defaultConfig = (): Config => ({
   scale: { connection: null, format: 'auto', poll: '' },
   orgs: [],
   items: [],
+  practiceOrgs: SAMPLE_ORGS,
+  practiceItems: SAMPLE_ITEMS.map(({ id, name, tare_kg }) => ({ id, name, tare_kg })),
 });
 
 /** Settings always live beside the real records, whichever mode is on. */
@@ -53,5 +58,5 @@ export async function loadConfig(platform: Platform): Promise<Config> {
 export const saveConfig = (platform: Platform, config: Config): Promise<void> =>
   platform.writeDoc('live', 'config', JSON.stringify(config, null, 2));
 
-export const orgsOf = (c: Config): Org[] => (c.practice ? SAMPLE_ORGS : c.orgs);
-export const itemsOf = (c: Config): Item[] => (c.practice ? SAMPLE_ITEMS : c.items);
+export const orgsOf = (c: Config): Org[] => (c.practice ? c.practiceOrgs : c.orgs);
+export const itemsOf = (c: Config): Item[] => (c.practice ? c.practiceItems : c.items);

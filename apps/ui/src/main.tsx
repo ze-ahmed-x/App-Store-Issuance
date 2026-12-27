@@ -16,14 +16,13 @@ async function start(): Promise<void> {
     const { createTauriPlatform } = await import('./platform/tauri.ts');
     const platform: Platform = await createTauriPlatform();
     const config = await loadConfig(platform);
-    const ready = config.practice || (config.orgs.length > 0 && config.items.length > 0);
-    root.render(<App platform={platform} initial={config} startOn={ready ? 'weigh' : 'settings'} />);
+    root.render(<App platform={platform} initial={config} />);
     return;
   }
   const { createBrowserPlatform } = await import('./platform/browser.ts');
   const perDay = Number(new URLSearchParams(location.search).get('perDay')) || 60;
   const initial = { ...defaultConfig(), practice: true };
-  root.render(<App platform={createBrowserPlatform(perDay)} initial={initial} startOn="history" />);
+  root.render(<App platform={createBrowserPlatform(perDay)} initial={initial} />);
 }
 
 start().catch((e: unknown) => {

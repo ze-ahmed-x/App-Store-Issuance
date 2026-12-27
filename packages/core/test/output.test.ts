@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
-  archiveState, buildCsv, buildXlsx, emptyArchiveLog, layoutLabel, makeBarcodePayload, parseScaleFrame,
+  archiveState, buildCsv, buildXlsx, code128Widths, emptyArchiveLog, layoutLabel, makeBarcodePayload, parseScaleFrame,
   printerFault, renderLabel, reprintJob, StabilityTracker, summarize, type ExportInput, type LabelSettings,
 } from '../src/index.ts';
 import { row } from './helpers.ts';
@@ -20,6 +20,12 @@ describe('exported files', () => {
     expect(sheet.match(/<row /g)).toHaveLength(3);
     expect(sheet).toContain('A &amp; B &lt;Mess&gt;');
     expect(sheet).toContain('EXP-1');
+  });
+  it('totals weighments without an organization by formula', () => {
+    const files = unzipSync(buildXlsx(input([row(), row({ org_id: '', org_name: '' })])));
+    const summary = new TextDecoder().decode(files['xl/worksheets/sheet1.xml']);
+    expect(summary).toContain('No organization');
+    expect(summary).toContain('SUMPRODUCT(--(Weighments!$C$2:$C$3=""))');
   });
   it('puts entry sizes in front of the data, which strict readers need', () => {
     const bytes = buildXlsx(input());
@@ -76,6 +82,20 @@ describe('labels', () => {
   it('builds the payload', () => {
     expect(makeBarcodePayload(row(), 'qr')).toBe('S1-000001|ORG-01|FLOUR|50.000|20261225T1000');
     expect(makeBarcodePayload(row(), 'code128')).toBe('S1-000001');
+  });
+  it.each(['tspl', 'zpl', 'escpos'] as const)('%s label without an organization has no blank line for it', (language) => {
+    const none = row({ org_id: '', org_name: '' });
+    expect(makeBarcodePayload(none, 'qr')).toBe('S1-000001||FLOUR|50.000|20261225T1000');
+    const boxes = layoutLabel(reprintJob(none), settings()).boxes;
+    expect(boxes.every((b) => b.kind !== 'text' || b.text.trim() !== '')).toBe(true);
+    expect(text(renderLabel(reprintJob(none), settings({ language })))).not.toContain('Central Kitchen');
+  });
+  it('draws Code 128 bars as wide as the layout allows for', () => {
+    const widths = code128Widths('S1-000001');
+    expect(widths.reduce((a, b) => a + b, 0)).toBe((9 + 3) * 11 + 2);
+    // Start B, then S (value 51), and Stop at the end.
+    expect(widths.slice(0, 12).join('')).toBe('211214213113');
+    expect(widths.slice(-7).join('')).toBe('2331112');
   });
   it('explains printer faults', () => {
     expect(printerFault('tspl', Uint8Array.of(0x04))).toMatch(/out of labels/);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isIsoDate, presetRange, type HistoryFilter, type Preset } from '@depot/core';
+import { NO_ORG } from '../ui/format.ts';
 
 const PRESETS: Array<[Preset, string]> = [
   ['today', 'Today'],
@@ -47,7 +48,7 @@ export function FilterBar(props: {
         {extra > 0 ? `Filters (${extra})` : 'Filters'}
       </button>
       <div className={open ? 'selects selects-open' : 'selects'}>
-        <Select label="Organization" value={f.orgId} options={props.orgs.map((o) => [o.id, `${o.name} (${o.id})`])} onChange={(orgId) => onChange({ orgId })} />
+        <Select label="Organization" value={f.orgId} options={props.orgs.map((o) => [o.id, o.id ? `${o.name} (${o.id})` : NO_ORG])} onChange={(orgId) => onChange({ orgId })} />
         <Select label="Item" value={f.itemId} options={props.items.map((i) => [i.id, i.name])} onChange={(itemId) => onChange({ itemId })} />
         <Select
           label="Print status"
@@ -129,16 +130,17 @@ function Select(props: {
   options: Array<[string, string]>;
   onChange(v: string | null): void;
 }) {
+  // Values carry a mark in front, because an empty ID (no organization) is not the same as All.
   // A chosen value stays listed even when the new date range has no such rows.
   const missing = props.value !== null && !props.options.some(([v]) => v === props.value);
   return (
     <label className="field">
       <span>{props.label}</span>
-      <select value={props.value ?? ''} onChange={(e) => props.onChange(e.target.value || null)}>
+      <select value={props.value === null ? '' : `=${props.value}`} onChange={(e) => props.onChange(e.target.value === '' ? null : e.target.value.slice(1))}>
         <option value="">All</option>
-        {missing && <option value={props.value!}>{props.value}</option>}
+        {missing && <option value={`=${props.value}`}>{props.value || NO_ORG}</option>}
         {props.options.map(([v, label]) => (
-          <option key={v} value={v}>
+          <option key={v} value={`=${v}`}>
             {label}
           </option>
         ))}

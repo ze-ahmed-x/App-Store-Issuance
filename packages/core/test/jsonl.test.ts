@@ -63,6 +63,12 @@ describe('damaged month files', () => {
   });
 });
 
+it('reads a weighment typed by hand and issued without an organization', () => {
+  const typed = parseMonth(line({ org_id: '', org_name: '', scale_timestamp: null, scale_raw: 'MANUAL' }));
+  expect(typed.skippedLinesCount).toBe(0);
+  expect(typed.rows[0]).toMatchObject({ org_id: '', org_name: '', scale_timestamp: null, scale_raw: 'MANUAL' });
+});
+
 describe('repeats and events', () => {
   it('folds a line that was written twice into one row', () => {
     const m = parseMonth(line() + line());

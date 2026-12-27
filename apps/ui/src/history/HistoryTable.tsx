@@ -1,6 +1,6 @@
 import { memo, type MouseEvent } from 'react';
 import { rowKey, type HistoryRow } from '@depot/core';
-import { kg, showDate, showTime, STATUS_LABEL } from '../ui/format.ts';
+import { kg, NO_ORG, showDate, showTime, STATUS_LABEL } from '../ui/format.ts';
 
 interface Props {
   rows: HistoryRow[];
@@ -64,7 +64,7 @@ export const HistoryTable = memo(function HistoryTable({ rows, onOpen, onReprint
             <td className="when">
               {showDate(r.timestamp)} <b>{showTime(r.timestamp)}</b>
             </td>
-            <td className="clip" title={r.org_id}>{r.org_name}</td>
+            <td className="clip" title={r.org_id}>{r.org_name || NO_ORG}</td>
             <td className="clip">{r.item_name}</td>
             <td className="num">{kg(r.gross_kg)}</td>
             <td className="num">{kg(r.tare_kg)}</td>
@@ -96,7 +96,7 @@ export const HistoryCards = memo(function HistoryCards({ rows, onOpen, onReprint
               {showDate(r.timestamp)} <b>{showTime(r.timestamp)}</b>
             </span>
             <strong>{r.item_name}</strong>
-            <span>{r.org_name}</span>
+            <span>{r.org_name || NO_ORG}</span>
           </div>
           <div className="card-weight">
             <span className="net">

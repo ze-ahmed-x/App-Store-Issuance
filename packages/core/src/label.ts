@@ -120,7 +120,7 @@ export function layoutLabel(job: PrintJob, s: LabelSettings): LabelLayout {
     line(`Net ${label.net_kg.toFixed(2)} kg`, 6, 1.4, true);
   }
   line(`Gross ${label.gross_kg.toFixed(2)}  Tare ${label.tare_kg.toFixed(2)}`, 2.6, 1.2);
-  line(`${label.org_id} ${label.org_name}`, 2.8, 1);
+  if (label.org_id) line(`${label.org_id} ${label.org_name}`, 2.8, 1);
   line(wallClock(label.timestamp), 2.8, 1.2);
   line(`No. ${label.label_seq}`, 3.6, 1.2, true);
   boxes.push(code);
@@ -241,7 +241,7 @@ function renderEscPos(job: PrintJob, s: LabelSettings): Uint8Array {
     ascii(s.depotName) + (job.reprint ? '   REPRINT' : '') + LF,
     bold(true), size(1), ascii(label.item_name), LF, `${label.net_kg.toFixed(2)} kg net`, LF, size(0), bold(false),
     `Gross ${label.gross_kg.toFixed(2)}  Tare ${label.tare_kg.toFixed(2)}`, LF,
-    ascii(`${label.org_id} ${label.org_name}`), LF,
+    ...(label.org_id ? [ascii(`${label.org_id} ${label.org_name}`), LF] : []),
     wallClock(label.timestamp), LF,
     bold(true), `No. ${label.label_seq}`, LF, bold(false), LF,
   ];

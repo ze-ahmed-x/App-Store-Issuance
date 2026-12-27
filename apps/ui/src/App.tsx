@@ -15,10 +15,12 @@ const TABS: Array<[Tab, string]> = [
   ['settings', 'Settings'],
 ];
 
-export function App(props: { platform: Platform; initial: Config; startOn: Tab }) {
+export function App(props: { platform: Platform; initial: Config }) {
   const { platform } = props;
   const [config, setConfig] = useState(props.initial);
-  const [tab, setTab] = useState<Tab>(props.startOn);
+  const [tab, setTab] = useState<Tab>('weigh');
+  // Kept here so a visit to another screen does not quietly tick the box again.
+  const [withoutOrg, setWithoutOrg] = useState(true);
   const scale = useScale(platform, config);
 
   const client = useMemo(() => new HistoryClient(platform, config.practice ? 'practice' : 'live'), [platform, config.practice]);
@@ -46,7 +48,15 @@ export function App(props: { platform: Platform; initial: Config; startOn: Tab }
       </header>
       <main>
         {tab === 'weigh' && (
-          <WeighScreen platform={platform} config={config} scale={scale} onSaved={onSaved} onOpenSettings={() => setTab('settings')} />
+          <WeighScreen
+            platform={platform}
+            config={config}
+            scale={scale}
+            withoutOrg={withoutOrg}
+            onWithoutOrg={setWithoutOrg}
+            onSaved={onSaved}
+            onOpenSettings={() => setTab('settings')}
+          />
         )}
         {tab === 'history' && <HistoryScreen key={String(config.practice)} platform={platform} config={config} client={client} />}
         {tab === 'settings' && (

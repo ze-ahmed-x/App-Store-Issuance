@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { type ExportBatch, type HistoryRow } from '@depot/core';
+import { MANUAL_WEIGHT, type ExportBatch, type HistoryRow } from '@depot/core';
 import type { HistoryClient } from '../engine/historyClient.ts';
-import { kg, showDateTime, STATUS_LABEL } from '../ui/format.ts';
+import { kg, NO_ORG, showDateTime, STATUS_LABEL } from '../ui/format.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 
 export function DetailDrawer(props: { row: HistoryRow; client: HistoryClient; onReprint(): void; onClose(): void }) {
@@ -46,7 +46,7 @@ export function DetailDrawer(props: { row: HistoryRow; client: HistoryClient; on
         <dd>{showDateTime(r.timestamp)}</dd>
         <dt>Organization</dt>
         <dd>
-          {r.org_name} ({r.org_id})
+          {r.org_id ? `${r.org_name} (${r.org_id})` : NO_ORG}
         </dd>
         <dt>Item</dt>
         <dd>
@@ -62,7 +62,7 @@ export function DetailDrawer(props: { row: HistoryRow; client: HistoryClient; on
         </dd>
         <dt>Scale sent</dt>
         <dd>
-          <code>{r.scale_raw ?? 'Not recorded'}</code>
+          {r.scale_raw === MANUAL_WEIGHT ? 'Nothing, weight entered by hand' : <code>{r.scale_raw ?? 'Not recorded'}</code>}
         </dd>
         <dt>Print status</dt>
         <dd>{STATUS_LABEL[r.print_status]}</dd>

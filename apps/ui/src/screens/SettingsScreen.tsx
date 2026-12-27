@@ -4,7 +4,7 @@ import {
   type LabelSettings, type PrintJob, type ScaleFormat,
 } from '@depot/core';
 import { createHardware } from '../depot/actions.ts';
-import type { Config, Item, Org } from '../depot/config.ts';
+import { itemsOf, orgsOf, type Config, type Item, type Org } from '../depot/config.ts';
 import type { Connection, DeviceInfo, Platform } from '../platform/types.ts';
 import { errorText } from '../platform/types.ts';
 import { count } from '../ui/format.ts';
@@ -45,6 +45,9 @@ export function SettingsScreen(props: { platform: Platform; config: Config; onSa
   const setLabel = (change: Partial<LabelSettings>) => set({ label: { ...c.label, ...change } });
 
   const problem = findProblem(c);
+  const listHint =
+    'Type each ID exactly as it is in the app that reads the barcodes. A changed ID or name applies to new labels only.' +
+    (c.practice ? ' This list is for practice mode. Turn practice mode off to see the real one.' : '');
   const save = async () => {
     try {
       await onSave(tidy(c));
@@ -92,7 +95,7 @@ export function SettingsScreen(props: { platform: Platform; config: Config; onSa
         <h2>Practice mode</h2>
         <label className="check">
           <input type="checkbox" checked={c.practice} onChange={(e) => set({ practice: e.target.checked })} />
-          <span>Use a pretend scale and printer</span>
+          <span>Use a pretend printer and type the weights in</span>
         </label>
         <p className="hint">Practice records are kept in a separate folder and never mix with real ones.</p>
         {config.practice && (
@@ -173,23 +176,25 @@ export function SettingsScreen(props: { platform: Platform; config: Config; onSa
       </section>
 
       <section>
-        <h2>Organizations</h2>
+        <h2>{c.practice ? 'Practice organizations' : 'Organizations'}</h2>
+        <p className="hint">{listHint}</p>
         <ListEditor
-          rows={c.orgs}
+          rows={orgsOf(c)}
           blank={(): Org => ({ id: '', name: '' })}
-          columns={[['id', 'ID'], ['name', 'Name']]}
+          columns={[['id', 'Organization ID'], ['name', 'Name']]}
           add="Add organization"
-          onChange={(orgs) => set({ orgs })}
+          onChange={(orgs) => set(c.practice ? { practiceOrgs: orgs } : { orgs })}
         />
       </section>
       <section>
-        <h2>Items</h2>
+        <h2>{c.practice ? 'Practice items' : 'Items'}</h2>
+        <p className="hint">{listHint}</p>
         <ListEditor
-          rows={c.items}
+          rows={itemsOf(c)}
           blank={(): Item => ({ id: '', name: '', tare_kg: 0 })}
-          columns={[['id', 'ID'], ['name', 'Name'], ['tare_kg', 'Usual tare (kg)']]}
+          columns={[['id', 'Item ID'], ['name', 'Name'], ['tare_kg', 'Usual tare (kg)']]}
           add="Add item"
-          onChange={(items) => set({ items })}
+          onChange={(items) => set(c.practice ? { practiceItems: items } : { items })}
         />
       </section>
 
@@ -207,22 +212,37 @@ export function SettingsScreen(props: { platform: Platform; config: Config; onSa
   );
 }
 
+/** Drops empty rows, and spaces around an ID that would stop it matching in the other app. */
+const tidyList = <T extends Org>(list: T[]): T[] =>
+  list.map((r) => ({ ...r, id: r.id.trim(), name: r.name.trim() })).filter((r) => r.id || r.name);
+
 const tidy = (c: Config): Config => ({
   ...c,
-  orgs: c.orgs.filter((o) => o.id.trim() || o.name.trim()),
-  items: c.items.filter((i) => i.id.trim() || i.name.trim()),
+  orgs: tidyList(c.orgs),
+  items: tidyList(c.items),
+  practiceOrgs: tidyList(c.practiceOrgs),
+  practiceItems: tidyList(c.practiceItems),
 });
 
 function findProblem(c: Config): string | null {
   if (!/^[A-Z0-9]{1,6}$/.test(c.stationId)) return 'The station ID must be 1 to 6 letters or digits.';
   if (!(c.label.widthMm >= 30 && c.label.widthMm <= 120)) return 'The label width must be 30 to 120 mm.';
   if (!(c.label.heightMm >= 20 && c.label.heightMm <= 200)) return 'The label height must be 20 to 200 mm.';
-  for (const [list, what] of [[c.orgs, 'organization'], [c.items, 'item']] as const) {
-    const used = list.filter((r) => r.id.trim() || r.name.trim());
-    if (used.some((r) => !r.id.trim() || !r.name.trim())) return `Every ${what} needs an ID and a name.`;
+  const lists: Array<[Org[], string]> = [
+    [c.orgs, 'organization'],
+    [c.items, 'item'],
+    [c.practiceOrgs, 'practice organization'],
+    [c.practiceItems, 'practice item'],
+  ];
+  for (const [list, what] of lists) {
+    const used = tidyList(list);
+    if (used.some((r) => !r.id || !r.name)) return `Every ${what} needs an ID and a name.`;
+    // The barcode uses | between its parts, and printers take plain characters only.
+    const bad = used.find((r) => !/^[\x20-\x7b\x7d\x7e]+$/.test(r.id));
+    if (bad) return `The ID ${bad.id} can only have English letters, digits and signs other than |.`;
     if (new Set(used.map((r) => r.id)).size !== used.length) return `Two ${what}s have the same ID.`;
   }
-  if (c.items.some((i) => !(i.tare_kg >= 0))) return 'The usual tare must be a number.';
+  if ([...c.items, ...c.practiceItems].some((i) => !(i.tare_kg >= 0))) return 'The usual tare must be a number.';
   return null;
 }
 

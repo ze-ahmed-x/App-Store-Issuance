@@ -1,5 +1,5 @@
 import {
-  localDateOf, makeBarcodePayload, printerFault, printableFrame, renderLabel, reprintJob, statusQuery, toLocalTimestamp,
+  localDateOf, makeBarcodePayload, MANUAL_WEIGHT, printerFault, printableFrame, renderLabel, reprintJob, statusQuery, toLocalTimestamp,
   type DepotHardware, type HistoryRow, type LiveWeight, type PrintJob, type PrintResult, type WeighmentEvent,
   type WeighmentRecord,
 } from '@depot/core';
@@ -47,28 +47,29 @@ export interface Saved {
 export async function saveAndPrint(
   platform: Platform,
   config: Config,
-  input: { org: Org; item: Item; tareKg: number; weight: LiveWeight },
+  /** `org` is null when issued without one; `reading` is null when the weight was typed. */
+  input: { org: Org | null; item: Item; tareKg: number; grossKg: number; reading: LiveWeight | null },
 ): Promise<Saved> {
   const space: Space = config.practice ? 'practice' : 'live';
-  const { org, item, weight } = input;
+  const { org, item, reading } = input;
   const grams = (kg: number) => Math.round(kg * 1000);
   const base = {
     label_seq: await platform.nextLabelSeq(space, config.stationId),
     timestamp: toLocalTimestamp(new Date()),
-    org_id: org.id,
+    org_id: org?.id ?? '',
     item_id: item.id,
-    net_kg: (grams(weight.kg) - grams(input.tareKg)) / 1000,
+    net_kg: (grams(input.grossKg) - grams(input.tareKg)) / 1000,
   };
   const record: WeighmentRecord = {
     ...base,
-    org_name: org.name,
+    org_name: org?.name ?? '',
     item_name: item.name,
-    gross_kg: weight.kg,
+    gross_kg: input.grossKg,
     tare_kg: input.tareKg,
     barcode_payload: makeBarcodePayload(base, config.label.codeType),
     print_status: 'QUEUED',
-    scale_timestamp: toLocalTimestamp(new Date(weight.at), true),
-    scale_raw: printableFrame(weight.raw),
+    scale_timestamp: reading && toLocalTimestamp(new Date(reading.at), true),
+    scale_raw: reading ? printableFrame(reading.raw) : MANUAL_WEIGHT,
     exported_batch: null,
   };
   await platform.appendLine(space, monthOf(record.timestamp), JSON.stringify({ type: 'weighment', ...record }));

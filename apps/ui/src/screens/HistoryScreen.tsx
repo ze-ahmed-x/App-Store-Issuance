@@ -13,7 +13,7 @@ import { HistoryCards, HistoryTable } from '../history/HistoryTable.tsx';
 import { ReprintDialog } from '../history/ReprintDialog.tsx';
 import { SummaryStrip } from '../history/SummaryStrip.tsx';
 import { errorText, type Platform, type Space } from '../platform/types.ts';
-import { count, plural, showMonth, showRange, STATUS_LABEL } from '../ui/format.ts';
+import { count, NO_ORG, plural, showMonth, showRange, STATUS_LABEL } from '../ui/format.ts';
 import { useNotices } from '../ui/notices.tsx';
 
 const NARROW = '(max-width: 899px)';
@@ -98,7 +98,7 @@ export function HistoryScreen(props: { platform: Platform; config: Config; clien
 
   const filterLines = (): Array<[string, string]> => {
     const lines: Array<[string, string]> = [['From', filter.fromDate], ['To', filter.toDate]];
-    if (filter.orgId) lines.push(['Organization', orgs.find((o) => o.id === filter.orgId)?.name ?? filter.orgId]);
+    if (filter.orgId !== null) lines.push(['Organization', orgs.find((o) => o.id === filter.orgId)?.name || filter.orgId || NO_ORG]);
     if (filter.itemId) lines.push(['Item', items.find((i) => i.id === filter.itemId)?.name ?? filter.itemId]);
     if (filter.printStatus) lines.push(['Print status', STATUS_LABEL[filter.printStatus]]);
     if (filter.exportState) lines.push(['Export status', filter.exportState === 'EXPORTED' ? 'Exported' : 'Pending export']);
@@ -268,7 +268,7 @@ export function HistoryScreen(props: { platform: Platform; config: Config; clien
 
 function Empty(props: { filter: HistoryFilter; today: string; onChange(c: Partial<HistoryFilter>): void }) {
   const f = props.filter;
-  const narrowed = f.orgId || f.itemId || f.printStatus || f.exportState || f.search.trim();
+  const narrowed = f.orgId !== null || f.itemId || f.printStatus || f.exportState || f.search.trim();
   return (
     <div className="empty">
       <h2>No weighments {f.fromDate === f.toDate && f.toDate === props.today ? 'today' : 'in this range'}{narrowed ? ' match these filters' : ''}</h2>
