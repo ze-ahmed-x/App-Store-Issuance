@@ -1,0 +1,11 @@
+node_modules
+dist
+target
+apps/ui/src-tauri/gen/android/.gradle
+apps/ui/src-tauri/gen/android/app/build
+apps/ui/src-tauri/gen/android/build
+apps/ui/src-tauri/gen/schemas
+*.keystore
+*.jks
+keystore.properties
+printed
